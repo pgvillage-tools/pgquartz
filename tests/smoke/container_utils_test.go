@@ -89,6 +89,9 @@ func runKeeper(
 	envSettings := map[string]string{
 		"ORIONKEEPER_STORE_ENDPOINTS": etcdEndpoints,
 		"ORIONKEEPER_LOG_LEVEL":       "debug",
+		// PostgreSQL without certificates: from the orion release after v0.3.0 on, the keepers otherwise wait for a
+		// certificate signed with orion-cli pki sign. v0.3.0 doesn't know the setting and ignores it. TLS: #49.
+		"ORIONKEEPER_PG_TLS": "false",
 	}
 	for k, v := range settings {
 		k = fmt.Sprintf("ORIONKEEPER_%s",
