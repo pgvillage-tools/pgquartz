@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"runtime/debug"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -17,6 +16,7 @@ import (
 const (
 	orionImageRepo     = "ghcr.io/pgvillage-tools/orion"
 	orionModule        = "github.com/pgvillage-tools/orion"
+	goModPath          = "../../go.mod"
 	etcdImage          = "quay.io/coreos/etcd:v3.6.7"
 	apiInternalPort    = 8080
 	proxyInternalPort  = 25432
@@ -26,16 +26,18 @@ const (
 )
 
 // orionVersion returns the version of the orion module in go.mod. The orion images are pinned to it, so that they
-// match the api client of the tests (latest moves with every orion release).
+// match the api client of the tests (latest moves with every orion release). go test runs in the package directory.
 func orionVersion() string {
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, dep := range bi.Deps {
-			if dep.Path == orionModule {
-				return dep.Version
-			}
+	data, err := os.ReadFile(goModPath)
+	if err != nil {
+		panic(fmt.Sprintf("reading %s: %v", goModPath, err))
+	}
+	for line := range strings.Lines(string(data)) {
+		if fields := strings.Fields(line); len(fields) >= 2 && fields[0] == orionModule {
+			return fields[1]
 		}
 	}
-	panic("no " + orionModule + " in the build info")
+	panic(fmt.Sprintf("no %s in %s", orionModule, goModPath))
 }
 
 func runEtcd(
