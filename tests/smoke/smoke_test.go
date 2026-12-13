@@ -82,7 +82,7 @@ var _ = Describe("Smoke", Ordered, func() {
 			fmt.Sprintf("%d/tcp", apiInternalPort))
 		Ω(err).NotTo(HaveOccurred())
 		apiClient = client.NewConnection(endpoints.HTTP, localHost, port.Num(), time.Second)
-		httpCode, initErr := apiClient.PostCluster(&apiv1.Spec{
+		httpCode, initErr := apiClient.PostClusterSpec(&apiv1.Spec{
 			// DefaultSUReplAccessMode: toPtr(apiv1.SUReplAccessStrict),
 			DefaultSUReplAccessMode: toPtr(apiv1.SUReplAccessAll),
 			PGParameters:            apiv1.PGParameters{},
@@ -92,7 +92,7 @@ var _ = Describe("Smoke", Ordered, func() {
 		)
 
 		Ω(initErr).NotTo(HaveOccurred())
-		Ω(httpCode).To(Equal(http.StatusCreated))
+		Ω(httpCode).To(Equal(http.StatusAccepted))
 
 		// Start sentinel
 		var sentinelErr error
