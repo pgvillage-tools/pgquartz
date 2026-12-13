@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"net/http"
 	"os"
 	"time"
 
@@ -13,8 +12,6 @@ import (
 	. "github.com/onsi/gomega"
 
 	apiv1 "github.com/pgvillage-tools/orion/api/v1"
-	client "github.com/pgvillage-tools/orion/pkg/api_client"
-	endpoints "github.com/pgvillage-tools/orion/pkg/api_endpoints"
 
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/etcd"
@@ -25,7 +22,6 @@ var _ = Describe("Smoke", Ordered, func() {
 	const (
 		numEtcd    = 1
 		numKeepers = 3
-		localHost  = "127.0.0.1"
 
 		pgPassword = "test123"
 	)
@@ -34,7 +30,6 @@ var _ = Describe("Smoke", Ordered, func() {
 		nw               *testcontainers.DockerNetwork
 		etcdContainer    *etcd.EtcdContainer
 		etcdEndpoints    string
-		apiClient        client.Connection
 		sentinelCnt      testcontainers.Container
 		proxyCnt         testcontainers.Container
 		keeperContainers []testcontainers.Container
@@ -68,35 +63,15 @@ var _ = Describe("Smoke", Ordered, func() {
 		Ω(etcdErr).NotTo(HaveOccurred())
 		allContainers = []testcontainers.Container{etcdContainer}
 
-		// run api to control orion from this test framework
-		aliases := map[string][]string{}
-		apiCnt, apiErr := runAPI(
-			ctx,
-			etcdEndpoints,
-			nw,
-			aliases,
-		)
-		Ω(apiErr).NotTo(HaveOccurred())
-		allContainers = append(allContainers, apiCnt)
-		port, err := apiCnt.MappedPort(ctx,
-			fmt.Sprintf("%d/tcp", apiInternalPort))
-		Ω(err).NotTo(HaveOccurred())
-		apiClient = client.NewConnection(endpoints.HTTP, localHost, port.Num(), time.Second)
-		httpCode, initErr := apiClient.PostClusterSpec(&apiv1.Spec{
+		// Start sentinel, which creates the cluster from the initial cluster spec (without the api)
+		var sentinelErr error
+		sentinelCnt, sentinelErr = runSentinel(ctx, etcdEndpoints, nw, &apiv1.Spec{
 			// DefaultSUReplAccessMode: toPtr(apiv1.SUReplAccessStrict),
 			DefaultSUReplAccessMode: toPtr(apiv1.SUReplAccessAll),
 			PGParameters:            apiv1.PGParameters{},
 			PGHBA:                   []string{},
 			InitMode:                toPtr(apiv1.New),
-		},
-		)
-
-		Ω(initErr).NotTo(HaveOccurred())
-		Ω(httpCode).To(Equal(http.StatusAccepted))
-
-		// Start sentinel
-		var sentinelErr error
-		sentinelCnt, sentinelErr = runSentinel(ctx, etcdEndpoints, nw)
+		})
 		Ω(sentinelErr).NotTo(HaveOccurred())
 		allContainers = append(allContainers, sentinelCnt)
 
@@ -115,7 +90,7 @@ var _ = Describe("Smoke", Ordered, func() {
 
 		// Start proxy
 		var proxyErr error
-		aliases[nw.Name] = []string{"proxy"}
+		aliases := map[string][]string{nw.Name: {"proxy"}}
 		proxyCnt, proxyErr = runProxy(ctx, etcdEndpoints, nw, aliases)
 		Ω(proxyErr).NotTo(HaveOccurred())
 		allContainers = append(allContainers, proxyCnt)
@@ -168,18 +143,6 @@ var _ = Describe("Smoke", Ordered, func() {
 			// every 100 miliseconds
 			isReadyErr := isReady(isReadyCtx, proxyConnSettings, time.Second)
 			Ω(isReadyErr).NotTo(HaveOccurred())
-		})
-	})
-
-	Context("when using api", func() {
-		It("status return expected result", func() {
-			myStatus, httpCode, statusErr := apiClient.GetStatus()
-			Ω(statusErr).NotTo(HaveOccurred())
-			Ω(httpCode).To(Equal(http.StatusOK))
-
-			Ω(myStatus.Keepers).To(HaveLen(3))
-			Ω(myStatus.Sentinels).To(HaveLen(1))
-			Ω(myStatus.Proxies).To(HaveLen(1))
 		})
 	})
 })
