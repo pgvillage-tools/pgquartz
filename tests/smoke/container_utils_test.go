@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime/debug"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -15,6 +16,7 @@ import (
 
 const (
 	orionImageRepo     = "ghcr.io/pgvillage-tools/orion"
+	orionModule        = "github.com/pgvillage-tools/orion"
 	etcdImage          = "quay.io/coreos/etcd:v3.6.7"
 	apiInternalPort    = 8080
 	proxyInternalPort  = 25432
@@ -22,6 +24,19 @@ const (
 	pgUser             = "postgres"
 	pgDatabase         = "postgres"
 )
+
+// orionVersion returns the version of the orion module in go.mod. The orion images are pinned to it, so that they
+// match the api client of the tests (latest moves with every orion release).
+func orionVersion() string {
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range bi.Deps {
+			if dep.Path == orionModule {
+				return dep.Version
+			}
+		}
+	}
+	panic("no " + orionModule + " in the build info")
+}
 
 func runEtcd(
 	ctx context.Context,
@@ -72,7 +87,7 @@ func runKeeper(
 			strings.ReplaceAll(strings.ToUpper(k), "-", "_"))
 		envSettings[k] = v
 	}
-	image := fmt.Sprintf("%s/keeper:%s", orionImageRepo, pgVersion)
+	image := fmt.Sprintf("%s/keeper:%s-%s", orionImageRepo, pgVersion, orionVersion())
 	fmt.Fprintf(GinkgoWriter, "DEBUG - Keeper image: %s", image)
 	return testcontainers.GenericContainer(
 		ctx, testcontainers.GenericContainerRequest{
@@ -93,7 +108,7 @@ func runSentinel(
 	etcdEndpoints string,
 	nw *testcontainers.DockerNetwork,
 ) (testcontainers.Container, error) {
-	image := fmt.Sprintf("%s/sentinel", orionImageRepo)
+	image := fmt.Sprintf("%s/sentinel:%s", orionImageRepo, orionVersion())
 	return testcontainers.GenericContainer(
 		ctx, testcontainers.GenericContainerRequest{
 			ContainerRequest: testcontainers.ContainerRequest{
@@ -119,7 +134,7 @@ func runProxy(
 		"ORIONPROXY_STORE_ENDPOINTS": etcdEndpoints,
 		"ORIONPROXY_LOG_LEVEL":       "debug",
 	}
-	image := fmt.Sprintf("%s/proxy", orionImageRepo)
+	image := fmt.Sprintf("%s/proxy:%s", orionImageRepo, orionVersion())
 	return testcontainers.GenericContainer(
 		ctx, testcontainers.GenericContainerRequest{
 			ContainerRequest: testcontainers.ContainerRequest{
@@ -146,7 +161,7 @@ func runAPI(
 		"ORIONAPI_STORE_ENDPOINTS": etcdEndpoints,
 		"ORIONAPI_LOG_LEVEL":       "debug",
 	}
-	image := fmt.Sprintf("%s/api", orionImageRepo)
+	image := fmt.Sprintf("%s/api:%s", orionImageRepo, orionVersion())
 	return testcontainers.GenericContainer(
 		ctx, testcontainers.GenericContainerRequest{
 			ContainerRequest: testcontainers.ContainerRequest{
