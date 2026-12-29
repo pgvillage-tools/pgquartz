@@ -9,7 +9,7 @@ require (
 	github.com/jackc/pgx/v5 v5.14.0
 	github.com/mitchellh/go-homedir v1.1.0
 	github.com/onsi/ginkgo/v2 v2.39.1
-	github.com/onsi/gomega v1.47.1
+	github.com/onsi/gomega v1.47.4
 	github.com/pgvillage-tools/orion v0.3.0
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
